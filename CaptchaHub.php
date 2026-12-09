@@ -28,6 +28,7 @@ class CaptchaHub extends Plugin
 
     public function __construct()
     {
+        parent::__construct();
         $this->settings = new SystemSettings();
     }
 
