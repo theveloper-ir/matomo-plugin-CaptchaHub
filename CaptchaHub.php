@@ -13,7 +13,10 @@ use Piwik\Plugins\Login\FormLogin;
 use Piwik\Plugins\CaptchaHub\Controller as CaptchaHubController;
 use Piwik\Common;
 use Piwik\Db;
+use Piwik\Piwik;
 use Piwik\Plugin;
+use Piwik\Plugins\CaptchaHub\Validation\GoogleRecaptchaValidator;
+use Piwik\Plugins\CaptchaHub\Validation\CloudflareTurnstileValidator;
 
 class CaptchaHub extends Plugin
 {
@@ -42,12 +45,15 @@ class CaptchaHub extends Plugin
     public function addCaptchaFieldToLoginForm()
     {
         $form = new FormLogin();
-        
-        if ($this->settings->captchaStatus->getValue() && $form->validate()) 
+        $provider = $this->settings->captchaProvider->getValue();
+
+        if ($this->settings->captchaStatus->getValue() && $form->validate())
         {
-            $captchaHubController = new CaptchaHubController();
-            $captchaHubController->captchaHandle();
-        } 
+            if ($provider === 'googleRecaptcha')
+                $this->validateGoogleRecaptcha();
+            else if ($provider === 'cloudflareTurnstile')
+                $this->validateCloudflareTurnstile();
+        }
         else if(isset($_POST['settingValues']['CaptchaHub']) && $_POST['settingValues']['CaptchaHub'][0]['value'] == 0)
         {
             $htaccessContent = $this->getHtaccessContent();
@@ -314,5 +320,37 @@ class CaptchaHub extends Plugin
         }
 
         $this->putHtaccessContent($htaccessContent);
+    }
+
+    private function validateGoogleRecaptcha()
+    {
+        // do not lock admins out when keys are not configured yet
+        if (empty($this->settings->secretKey->getValue())) {
+            return;
+        }
+
+        $token = $_POST['g-recaptcha-response'] ?? '';
+
+        $isValid = (new GoogleRecaptchaValidator())->validate($token);
+
+        if ($isValid !== true) {
+            throw new \Exception(Piwik::translate('CaptchaHub_CaptchaNotChecked'));
+        }
+    }
+
+    private function validateCloudflareTurnstile()
+    {
+        // do not lock admins out when keys are not configured yet
+        if (empty($this->settings->secretKey->getValue())) {
+            return;
+        }
+
+        $token = $_POST['cf-turnstile-response'] ?? '';
+
+        $isValid = (new CloudflareTurnstileValidator())->validate($token);
+
+        if ($isValid !== true) {
+            throw new \Exception(Piwik::translate('CaptchaHub_CaptchaNotChecked'));
+        }
     }
 }
