@@ -15,6 +15,8 @@ use Piwik\Common;
 use Piwik\Db;
 use Piwik\Piwik;
 use Piwik\Plugin;
+use Piwik\Container\StaticContainer;
+use Piwik\View\SecurityPolicy;
 use Piwik\Plugins\CaptchaHub\Validation\GoogleRecaptchaValidator;
 use Piwik\Plugins\CaptchaHub\Validation\CloudflareTurnstileValidator;
 
@@ -39,7 +41,50 @@ class CaptchaHub extends Plugin
     {
         return [
             'Request.initAuthenticationObject' => 'addCaptchaFieldToLoginForm',
+            // the login form is rendered by these actions (directly or via User.isNotAuthorized)
+            'Controller.Login.' => 'addCaptchaContentSecurityPolicy',
+            'Controller.Login.index' => 'addCaptchaContentSecurityPolicy',
+            'Controller.Login.login' => 'addCaptchaContentSecurityPolicy',
         ];
+    }
+
+    /**
+     * Allow the captcha provider domains in Matomo's own Content-Security-Policy header.
+     * Works on every web server, no .htaccess or server config needed.
+     */
+    public function addCaptchaContentSecurityPolicy()
+    {
+        if (!$this->settings->captchaStatus->getValue()) {
+            return;
+        }
+
+        switch ($this->settings->captchaProvider->getValue()) {
+            case 'googleRecaptcha':
+                $sources = [
+                    'script-src' => 'https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/',
+                    'frame-src' => 'https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/',
+                    'connect-src' => 'https://www.google.com/recaptcha/',
+                ];
+                break;
+
+            case 'cloudflareTurnstile':
+                $sources = [
+                    'script-src' => 'https://challenges.cloudflare.com',
+                    'frame-src' => 'https://challenges.cloudflare.com',
+                ];
+                break;
+
+            default:
+                return;
+        }
+
+        $securityPolicy = StaticContainer::get(SecurityPolicy::class);
+
+        foreach ($sources as $directive => $hosts) {
+            // a directive without a fallback value would replace default-src for this
+            // directive, so keep Matomo's default sources and only append the provider hosts
+            $securityPolicy->addPolicy($directive, SecurityPolicy::RULE_DEFAULT . ' ' . $hosts);
+        }
     }
 
     public function addCaptchaFieldToLoginForm()
@@ -56,10 +101,7 @@ class CaptchaHub extends Plugin
         }
         else if(isset($_POST['settingValues']['CaptchaHub']) && $_POST['settingValues']['CaptchaHub'][0]['value'] == 0)
         {
-            $htaccessContent = $this->getHtaccessContent();
-    
-            if($this->removeCaptchaHeaders($htaccessContent) !== false)
-                $this->removeTextFromFile(self::LOGIN_TEMPLATE_PATH, self::START_CAPTCHA, self::END_CAPTCHA);
+            $this->removeTextFromFile(self::LOGIN_TEMPLATE_PATH, self::START_CAPTCHA, self::END_CAPTCHA);
         }
         else if (isset($_POST['settingValues']['CaptchaHub']) && $_POST['settingValues']['CaptchaHub'][0]['value'] == 1)
             $this->addCaptchaToTemplate();
@@ -108,58 +150,6 @@ class CaptchaHub extends Plugin
         return $bytesWritten;
     }
     
-    private function putHtaccessContent($htaccessContent)
-    {
-        $filePath = PIWIK_INCLUDE_PATH . DIRECTORY_SEPARATOR . ".htaccess";
-
-        if (!file_exists($filePath)) 
-            throw new \Exception("File {$filePath} Not Found ");
-
-        $bytesWritten = file_put_contents($filePath, $htaccessContent);
-
-        if ($bytesWritten === false) 
-            throw new \Exception('Failed to write to file: ' . $filePath);
-
-        return $bytesWritten;
-    }
-
-    private function removeCaptchaHeaders($content)
-    {
-        // Define patterns for different captcha headers
-        $patterns = [
-            '/#googleRecaptcha Headers.*?#End googleRecaptcha Headers/s',
-            '/#cloudflareTurnstile Headers.*?#End cloudflareTurnstile Headers/s'
-        ];
-
-        // Remove all matching patterns
-        foreach ($patterns as $pattern) 
-            $content = trim(preg_replace($pattern, '', $content));
-
-        if($this->putHtaccessContent($content) !== false)
-            return $content;
-    }
-
-    private function addGoogleHeaders($content)
-    {
-        $googleHeaders = <<<EOD
-        #googleRecaptcha Headers
-        Header set Content-Security-Policy "default-src 'self'; script-src 'self' https://www.google.com https://www.gstatic.com 'unsafe-inline' 'unsafe-eval'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; frame-src 'self' https://www.google.com;"
-        #End googleRecaptcha Headers
-        EOD;
-
-        return trim($content) . PHP_EOL . $googleHeaders;
-    }
-
-    private function addCloudflareHeaders($content)
-    {
-        $cloudflareHeaders = <<<EOD
-        #cloudflareTurnstile Headers
-        Header set Content-Security-Policy "default-src 'self'; script-src 'self' https://challenges.cloudflare.com 'unsafe-inline' 'unsafe-eval'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; frame-src 'self' https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com;"
-        #End cloudflareTurnstile Headers
-        EOD;
-            return trim($content) . PHP_EOL . $cloudflareHeaders;
-    }
-
     private function addCaptchaToTemplateHelper($scriptSrc, $captchaClass)
     {
         if(!$this->settings->captchaStatus->getValue())
@@ -200,8 +190,6 @@ class CaptchaHub extends Plugin
                 $newFileContent = substr($templateContent, 0, $position) . $captchaHtml . substr($templateContent, $position);
 
                 $this->putTemplateContent(self::LOGIN_TEMPLATE_PATH, $newFileContent);
-                $this->setHtaccessProvider(isset($_POST['settingValues']['CaptchaHub'][1]['value'])?$_POST['settingValues']['CaptchaHub'][1]['value']:$this->settings->captchaProvider->getValue());
-
             }
         } 
         else if (!$containsCaptchaTag || $siteKey != $this->settings->siteKey->getValue()) 
@@ -211,7 +199,6 @@ class CaptchaHub extends Plugin
             $newFileContent = substr($templateContent, 0, $startCaptchaPos) . $captchaHtml . substr($templateContent, $endCaptchaPos + strlen(self::END_CAPTCHA));
             
             $this->putTemplateContent(self::LOGIN_TEMPLATE_PATH, $newFileContent);
-            $this->setHtaccessProvider($_POST['settingValues']['CaptchaHub'][1]['value']);
         }
     }
     
@@ -246,15 +233,10 @@ class CaptchaHub extends Plugin
 
     public function deactivate()
     {
-        $htaccessContent = $this->getHtaccessContent();
-        
-        if($this->removeCaptchaHeaders($htaccessContent) !== false)
+        if($this->removeTextFromFile(self::LOGIN_TEMPLATE_PATH, self::START_CAPTCHA, self::END_CAPTCHA))
         {
-            if($this->removeTextFromFile(self::LOGIN_TEMPLATE_PATH, self::START_CAPTCHA, self::END_CAPTCHA))
-            {
-                $db =  Db::get();
-                $db->update(Common::prefixTable('plugin_setting'),['setting_value'=>0],'plugin_name = "CaptchaHub" and setting_name = "captchaStatus"');
-            }
+            $db =  Db::get();
+            $db->update(Common::prefixTable('plugin_setting'),['setting_value'=>0],'plugin_name = "CaptchaHub" and setting_name = "captchaStatus"');
         }
     }
     
@@ -280,46 +262,6 @@ class CaptchaHub extends Plugin
             throw new \Exception('Failed to write on file: ' . $filePath);  
 
         return true;
-    }
-
-    private function getHtaccessContent()
-    {
-        $filePath = PIWIK_INCLUDE_PATH . DIRECTORY_SEPARATOR . ".htaccess";
-
-        if (file_exists($filePath)) 
-            return file_get_contents($filePath);
-        else 
-        {
-            file_put_contents($filePath,'');
-            return '';
-        }
-    }
-
-    private function setHtaccessProvider($captchaProvider)
-    {
-        $htaccessContent = $this->getHtaccessContent();
-
-        //return if captcha Provider equal htaccess Content
-        $pattern = "/#{$captchaProvider} Headers.*?#End {$captchaProvider} Headers/s";
-        if(preg_match($pattern, $htaccessContent))
-            return;
-
-        // Remove all previous captcha headers
-        $htaccessContent = $this->removeCaptchaHeaders($htaccessContent);
-
-        // Add new captcha headers based on provider
-        switch ($captchaProvider) 
-        {
-            case 'googleRecaptcha':
-                $htaccessContent = $this->addGoogleHeaders($htaccessContent);
-                break;
-                
-            case 'cloudflareTurnstile':
-                $htaccessContent = $this->addCloudflareHeaders($htaccessContent);
-                break;
-        }
-
-        $this->putHtaccessContent($htaccessContent);
     }
 
     private function validateGoogleRecaptcha()
