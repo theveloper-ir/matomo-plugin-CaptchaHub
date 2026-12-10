@@ -12,6 +12,10 @@
     ],
     "homepage": "https://github.com/theveloper-ir/matomo-plugin-CaptchaHub/",
     "license": "GPL v3+",
+    "category": "security",
+    "donate": {
+        "bitcoin": "bc1q6nyw65mlhgfpsxqwm2e85msywzmxse0jvkkatq"
+    },
     "keywords": [
         "captcha",
         "security",

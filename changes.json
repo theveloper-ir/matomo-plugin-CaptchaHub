@@ -1,7 +1,12 @@
 [
   {
+    "title":       "v1.2.0",
+    "description": "Security fix: invalid captcha responses are now rejected. The plugin no longer edits login.twig or .htaccess and works on any web server. Captcha errors are shown inside the login form.",
+    "version":     "1.2.0"
+  },
+  {
     "title":       "v1.1.0-stable",
-    "description": "Refactor methods and fix buys",
+    "description": "Refactor methods and fix bugs",
     "version":     "1.1.0"
   }
 ]
