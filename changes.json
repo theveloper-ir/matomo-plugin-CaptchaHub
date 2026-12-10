@@ -1,5 +1,10 @@
 [
   {
+    "title":       "v1.2.1",
+    "description": "Settings can be saved while the captcha is disabled, and the update cleans up old login.twig edits without leaving blank lines.",
+    "version":     "1.2.1"
+  },
+  {
     "title":       "v1.2.0",
     "description": "Security fix: invalid captcha responses are now rejected. The plugin no longer edits login.twig or .htaccess and works on any web server. Captcha errors are shown inside the login form.",
     "version":     "1.2.0"

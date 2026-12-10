@@ -2,6 +2,15 @@
 
 ## CaptchaHub
 
+### 1.2.1 - 2026-12-10
+#### Fixed
+- The plugin settings can be saved while the captcha is disabled. Before, the key fields were validated even when the captcha was off, and an empty provider with a secret key showed "Unknown CAPTCHA provider selected".
+- Whitespace around the Site Key and the Secret Key is removed when saving.
+- The update from older versions no longer leaves blank lines in `plugins/Login/templates/login.twig` after removing the old captcha block.
+
+#### Changed
+- New screenshots and a redesigned README.
+
 ### 1.2.0 - 2026-12-10
 #### Security
 - A captcha response that the provider did not confirm is now rejected. Before, only an empty response was rejected, so any non-empty value passed the login check.
