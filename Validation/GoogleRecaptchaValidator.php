@@ -4,6 +4,8 @@ namespace Piwik\Plugins\CaptchaHub\Validation;
 
 
 use Piwik\Plugins\CaptchaHub\SystemSettings;
+use Psr\Log\LoggerInterface;
+use Piwik\Container\StaticContainer;
 use Piwik\Piwik;
 
 class GoogleRecaptchaValidator
@@ -63,17 +65,30 @@ class GoogleRecaptchaValidator
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_POST, true);
         curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($params));
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false); // این خط برای جلوگیری از مشکلات SSL
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+        // the certificate of the provider has to be verified, otherwise somebody between this
+        // server and the provider could read the secret key and fake the answer
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
 
         $response = curl_exec($ch);
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlError = curl_error($ch);
 
-        if ($response === false || $httpCode !== 200) {
-            throw new \RuntimeException('Failed to make HTTP request. HTTP Code: ' . $httpCode);
+        // The provider answers a rejected token with a JSON body, for some providers with
+        // a 4xx status. So the body is what counts, the status is only logged.
+        $decoded = $response === false ? null : json_decode($response, true);
+
+        if (!is_array($decoded)) {
+            StaticContainer::get(LoggerInterface::class)->warning(
+                'CaptchaHub: the captcha verification request failed. HTTP code: {code}, error: {error}',
+                ['code' => $httpCode, 'error' => $curlError]
+            );
+
+            throw new \RuntimeException(Piwik::translate('CaptchaHub_CaptchaFailed'));
         }
 
-        curl_close($ch);
-
-        return json_decode($response, true);
+        return $decoded;
     }
 }
