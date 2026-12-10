@@ -1,7 +1,11 @@
 {
-    "CaptchaHub_CaptchaProviderEmpty": "Captcha Provider cannot be empty if Captcha is enabled.",
-    "CaptchaHub_SiteKeyEmpty": "Site Key cannot be empty if Captcha is enabled.",
-    "CaptchaHub_SecretKeyEmpty": "Secret Key cannot be empty if Captcha is enabled.",
-    "Login_RecaptchaFailed" : "The Captcha is Not Checked",
-    "CaptchaNotChecked" : "The Captcha is Not Checked"
+    "CaptchaHub": {
+        "CaptchaProviderEmpty": "Captcha Provider cannot be empty if Captcha is enabled.",
+        "SiteKeyEmpty": "Site Key cannot be empty if Captcha is enabled.",
+        "SecretKeyEmpty": "Secret Key cannot be empty if Captcha is enabled.",
+        "CaptchaNotChecked": "Please complete the captcha verification.",
+        "CaptchaFailed": "Captcha verification failed. Please try again.",
+        "CaptchaLoading": "Loading captcha...",
+        "CaptchaLoadFailed": "The captcha could not be loaded. Check your connection, disable browser extensions that block it and reload the page."
+    }
 }

@@ -34,7 +34,9 @@ class CaptchaHub extends Plugin
     public function registerEvents()
     {
         return [
-            'Request.initAuthenticationObject' => 'addCaptchaFieldToLoginForm',
+            // triggered by the login action right before the password is checked. An exception thrown
+            // here is shown by Matomo as an error message inside the login form.
+            'Login.authenticate' => 'validateCaptchaOnLogin',
             // the login form is rendered by these actions (directly or via User.isNotAuthorized)
             'Controller.Login.' => 'addCaptchaContentSecurityPolicy',
             'Controller.Login.index' => 'addCaptchaContentSecurityPolicy',
@@ -46,8 +48,11 @@ class CaptchaHub extends Plugin
 
     /**
      * Validates the captcha response when the login form is submitted.
+     *
+     * Only the submitted login form is checked. Other ways to authenticate, for example
+     * token_auth API requests, do not go through the form and are left alone.
      */
-    public function addCaptchaFieldToLoginForm()
+    public function validateCaptchaOnLogin()
     {
         if (!$this->settings->captchaStatus->getValue()) {
             return;
@@ -142,13 +147,29 @@ class CaptchaHub extends Plugin
                 return;
         }
 
-        // The mover script has to run before the provider script renders the widget, so it
-        // is placed before it. Matomo's default CSP allows inline scripts.
+        $loadingText = htmlspecialchars(Piwik::translate('CaptchaHub_CaptchaLoading'), ENT_QUOTES, 'UTF-8');
+        $jsFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+        $loadFailedText = json_encode(Piwik::translate('CaptchaHub_CaptchaLoadFailed'), $jsFlags);
+
+        // The script has to run before the provider script renders the widget, so it
+        // is placed before it. Matomo's default CSP allows inline scripts and styles.
+        // Until the provider has created its own elements inside the widget container, a
+        // loading indicator is shown. The provider elements cannot be inspected (Turnstile uses a
+        // closed shadow root), so only the appearance of a child element is checked.
         $out .= '
+<style>
+#captchaHubWidget .captchahub-loading { display: flex; align-items: center; gap: 10px; min-height: 65px; font-size: 13px; }
+#captchaHubWidget .captchahub-spinner { flex: none; width: 20px; height: 20px; border: 3px solid rgba(128, 128, 128, 0.35); border-top-color: currentColor; border-radius: 50%; animation: captchahub-spin 0.8s linear infinite; }
+@keyframes captchahub-spin { to { transform: rotate(360deg); } }
+</style>
 <div class="loginForm__row" id="captchaHubWidget">
     <div class="row">
         <div class="col s12">
             <div class="loginForm__field">
+                <div class="captchahub-loading" role="status">
+                    <span class="captchahub-spinner"></span>
+                    <span class="captchahub-loading-text">' . $loadingText . '</span>
+                </div>
                 <div class="' . $widgetClass . '" data-sitekey="' . $siteKey . '" tabindex="30"></div>
             </div>
         </div>
@@ -156,12 +177,43 @@ class CaptchaHub extends Plugin
 </div>
 <script>
 (function () {
-    var widget = document.getElementById("captchaHubWidget");
+    var row = document.getElementById("captchaHubWidget");
     var submit = document.getElementById("login_form_submit");
     var submitRow = submit ? submit.closest(".loginForm__row") : null;
-    if (widget && submitRow && submitRow.parentNode) {
-        submitRow.parentNode.insertBefore(widget, submitRow);
+    if (row && submitRow && submitRow.parentNode) {
+        submitRow.parentNode.insertBefore(row, submitRow);
     }
+
+    var widget = row ? row.querySelector("[data-sitekey]") : null;
+    var loading = row ? row.querySelector(".captchahub-loading") : null;
+    if (!widget || !loading) {
+        return;
+    }
+
+    var timer = null;
+    var observer = null;
+
+    function onWidgetCreated() {
+        if (!widget.children.length) {
+            return;
+        }
+        loading.style.display = "none";
+        clearTimeout(timer);
+        if (observer) {
+            observer.disconnect();
+        }
+    }
+
+    if (window.MutationObserver) {
+        observer = new MutationObserver(onWidgetCreated);
+        observer.observe(widget, { childList: true });
+    }
+
+    // the provider did not respond, for example blocked by an extension or a firewall
+    timer = setTimeout(function () {
+        loading.querySelector(".captchahub-spinner").style.display = "none";
+        loading.querySelector(".captchahub-loading-text").textContent = ' . $loadFailedText . ';
+    }, 15000);
 })();
 </script>
 <script src="' . $scriptUrl . '" async defer></script>
@@ -191,7 +243,7 @@ class CaptchaHub extends Plugin
         $isValid = (new GoogleRecaptchaValidator())->validate($token);
 
         if ($isValid !== true) {
-            throw new \Exception(Piwik::translate('CaptchaHub_CaptchaNotChecked'));
+            throw new \Exception(Piwik::translate('CaptchaHub_CaptchaFailed'));
         }
     }
 
@@ -207,7 +259,7 @@ class CaptchaHub extends Plugin
         $isValid = (new CloudflareTurnstileValidator())->validate($token);
 
         if ($isValid !== true) {
-            throw new \Exception(Piwik::translate('CaptchaHub_CaptchaNotChecked'));
+            throw new \Exception(Piwik::translate('CaptchaHub_CaptchaFailed'));
         }
     }
 }
