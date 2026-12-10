@@ -61,9 +61,18 @@ class SystemSettings extends \Piwik\Settings\Plugin\SystemSettings
             $field->title = 'Site Key Value';
             $field->uiControl = FieldConfig::UI_CONTROL_TEXT;
 
+            $field->prepare = function ($value) {
+                return trim((string) $value);
+            };
+
             $field->validate = function($value){
 
-                if($this->captchaStatus->getValue() && empty($value))
+                // A disabled captcha must always be savable, whatever is in the key fields.
+                if (!$this->captchaStatus->getValue()) {
+                    return;
+                }
+
+                if (empty($value))
                 {
                     throw new \Exception(Piwik::translate('General_ValidatorErrorEmptyValue'));
                 }
@@ -93,9 +102,18 @@ class SystemSettings extends \Piwik\Settings\Plugin\SystemSettings
             $field->title = 'Secret Key Value';
             $field->uiControl = FieldConfig::UI_CONTROL_TEXT;
 
+            $field->prepare = function ($value) {
+                return trim((string) $value);
+            };
+
             $field->validate = function($value){
-                
-               if($this->captchaStatus->getValue() && empty($value))
+
+                // A disabled captcha must always be savable, whatever is in the key fields.
+                if (!$this->captchaStatus->getValue()) {
+                    return;
+                }
+
+                if (empty($value))
                 {
                     throw new \Exception(Piwik::translate('General_ValidatorErrorEmptyValue'));
                 }
@@ -110,9 +128,6 @@ class SystemSettings extends \Piwik\Settings\Plugin\SystemSettings
                         if (!preg_match('/^[a-zA-Z0-9_-]{20,64}$/', $value))
                             throw new \Exception('Invalid Secret Key for Cloudflare Turnstile.');
                         break;
-                    
-                    default:
-                        throw new \Exception('Unknown CAPTCHA provider selected.');
                 }
             };
 
