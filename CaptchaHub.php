@@ -9,27 +9,21 @@
 
 namespace Piwik\Plugins\CaptchaHub;
 
-use Piwik\Plugins\Login\FormLogin;
-use Piwik\Plugins\CaptchaHub\Controller as CaptchaHubController;
-use Piwik\Common;
-use Piwik\Db;
+use Piwik\Container\StaticContainer;
 use Piwik\Piwik;
 use Piwik\Plugin;
-use Piwik\Container\StaticContainer;
-use Piwik\View\SecurityPolicy;
-use Piwik\Plugins\CaptchaHub\Validation\GoogleRecaptchaValidator;
 use Piwik\Plugins\CaptchaHub\Validation\CloudflareTurnstileValidator;
+use Piwik\Plugins\CaptchaHub\Validation\GoogleRecaptchaValidator;
+use Piwik\Plugins\Login\FormLogin;
+use Piwik\View\SecurityPolicy;
 
 class CaptchaHub extends Plugin
 {
     private $settings;
     protected $pluginName = 'CaptchaHub';
 
-    const START_CAPTCHA = '<!-- Start Captcha -->';
-    const END_CAPTCHA = '<!-- End Captcha -->';
-    const GOOGLE_RECAPTCHA_TAGS = 'class="g-recaptcha"';
-    const CLOUDFLARE_TURNSTILE_TAGS = 'class="cf-turnstile"';
-    const LOGIN_TEMPLATE_PATH = PIWIK_INCLUDE_PATH . DIRECTORY_SEPARATOR . "plugins" . DIRECTORY_SEPARATOR ."Login/templates/login.twig";
+    const PROVIDER_GOOGLE = 'googleRecaptcha';
+    const PROVIDER_CLOUDFLARE = 'cloudflareTurnstile';
 
     public function __construct()
     {
@@ -45,7 +39,35 @@ class CaptchaHub extends Plugin
             'Controller.Login.' => 'addCaptchaContentSecurityPolicy',
             'Controller.Login.index' => 'addCaptchaContentSecurityPolicy',
             'Controller.Login.login' => 'addCaptchaContentSecurityPolicy',
+            // rendered right below the login form, see login.twig
+            'Template.loginNav' => 'renderCaptchaWidget',
         ];
+    }
+
+    /**
+     * Validates the captcha response when the login form is submitted.
+     */
+    public function addCaptchaFieldToLoginForm()
+    {
+        if (!$this->settings->captchaStatus->getValue()) {
+            return;
+        }
+
+        $form = new FormLogin();
+
+        if (!$form->validate()) {
+            return;
+        }
+
+        switch ($this->settings->captchaProvider->getValue()) {
+            case self::PROVIDER_GOOGLE:
+                $this->validateGoogleRecaptcha();
+                break;
+
+            case self::PROVIDER_CLOUDFLARE:
+                $this->validateCloudflareTurnstile();
+                break;
+        }
     }
 
     /**
@@ -59,7 +81,7 @@ class CaptchaHub extends Plugin
         }
 
         switch ($this->settings->captchaProvider->getValue()) {
-            case 'googleRecaptcha':
+            case self::PROVIDER_GOOGLE:
                 $sources = [
                     'script-src' => 'https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/',
                     'frame-src' => 'https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/',
@@ -67,7 +89,7 @@ class CaptchaHub extends Plugin
                 ];
                 break;
 
-            case 'cloudflareTurnstile':
+            case self::PROVIDER_CLOUDFLARE:
                 $sources = [
                     'script-src' => 'https://challenges.cloudflare.com',
                     'frame-src' => 'https://challenges.cloudflare.com',
@@ -87,187 +109,80 @@ class CaptchaHub extends Plugin
         }
     }
 
-    public function addCaptchaFieldToLoginForm()
+    /**
+     * Adds the captcha widget to the login page using the official Template.loginNav event.
+     *
+     * The event is triggered right after the closing form tag, so a small script moves the
+     * widget into the form (above the submit button). Otherwise the response field would not
+     * be submitted together with the login credentials.
+     *
+     * @param string $out    Output of the event, other plugins may have added content already.
+     * @param string $position "top" or "bottom", the event is triggered once for each of them.
+     */
+    public function renderCaptchaWidget(&$out, $position = null)
     {
-        $form = new FormLogin();
-        $provider = $this->settings->captchaProvider->getValue();
-
-        if ($this->settings->captchaStatus->getValue() && $form->validate())
-        {
-            if ($provider === 'googleRecaptcha')
-                $this->validateGoogleRecaptcha();
-            else if ($provider === 'cloudflareTurnstile')
-                $this->validateCloudflareTurnstile();
+        if ($position !== 'bottom' || !$this->isCaptchaConfigured()) {
+            return;
         }
-        else if(isset($_POST['settingValues']['CaptchaHub']) && $_POST['settingValues']['CaptchaHub'][0]['value'] == 0)
-        {
-            $this->removeTextFromFile(self::LOGIN_TEMPLATE_PATH, self::START_CAPTCHA, self::END_CAPTCHA);
-        }
-        else if (isset($_POST['settingValues']['CaptchaHub']) && $_POST['settingValues']['CaptchaHub'][0]['value'] == 1)
-            $this->addCaptchaToTemplate();
-    }
 
-    public function addCaptchaToTemplate()
-    {
-        $provider = $_POST['settingValues']['CaptchaHub'][1]['value'];
+        $siteKey = htmlspecialchars($this->settings->siteKey->getValue(), ENT_QUOTES, 'UTF-8');
 
-        switch ($provider) 
-        {
-            case 'googleRecaptcha':
-                $this->addCaptchaToTemplateHelper(
-                    'https://www.google.com/recaptcha/api.js',
-                    self::GOOGLE_RECAPTCHA_TAGS
-                );
+        switch ($this->settings->captchaProvider->getValue()) {
+            case self::PROVIDER_GOOGLE:
+                $scriptUrl = 'https://www.google.com/recaptcha/api.js';
+                $widgetClass = 'g-recaptcha';
                 break;
-                
-            case 'cloudflareTurnstile':
-                $this->addCaptchaToTemplateHelper(
-                    'https://challenges.cloudflare.com/turnstile/v0/api.js',
-                    self::CLOUDFLARE_TURNSTILE_TAGS
-                );
+
+            case self::PROVIDER_CLOUDFLARE:
+                $scriptUrl = 'https://challenges.cloudflare.com/turnstile/v0/api.js';
+                $widgetClass = 'cf-turnstile';
                 break;
-        }
-    }
 
-    private function getTemplateContent($filePath)
-    {
-        if (file_exists($filePath)) 
-            return file_get_contents($filePath);
-        else 
-            throw new \Exception("File {$filePath} Not Found ");
-    }
-    
-    private function putTemplateContent($filePath, $content)
-    {
-        if (!file_exists($filePath)) 
-            throw new \Exception("File {$filePath} Not Found ");
-
-        $bytesWritten = file_put_contents($filePath, $content);
-
-        if ($bytesWritten === false)
-            throw new \Exception('Failed to write on file: ' . $filePath);
-
-        return $bytesWritten;
-    }
-    
-    private function addCaptchaToTemplateHelper($scriptSrc, $captchaClass)
-    {
-        if(!$this->settings->captchaStatus->getValue())
-        {
-            $db = Db::get();
-            $db->update(Common::prefixTable('plugin_setting'),['setting_value'=>1],'plugin_name = "CaptchaHub" and setting_name = "captchaStatus"');
+            default:
+                return;
         }
 
-        $siteKey = isset($_POST['settingValues']['CaptchaHub'][2]['value'])?$_POST['settingValues']['CaptchaHub'][2]['value']:$this->settings->siteKey->getValue();
-        $templateContent = $this->getTemplateContent(self::LOGIN_TEMPLATE_PATH);
-        $containsStartCaptcha = strpos($templateContent, self::START_CAPTCHA) !== false;
-        $containsEndCaptcha = strpos($templateContent, self::END_CAPTCHA) !== false;
-        $containsCaptchaTag = strpos($templateContent, $captchaClass) !== false;
-        $captchaHtml = PHP_EOL.'
-        ' . self::START_CAPTCHA . '
-        <div class="row">
-            <div class="col s12 input-field">
-                <script src="' . $scriptSrc . '" async defer></script>
-                <div  '. $captchaClass .' data-sitekey="' . $siteKey . '" tabindex="30"></div>
+        // The mover script has to run before the provider script renders the widget, so it
+        // is placed before it. Matomo's default CSP allows inline scripts.
+        $out .= '
+<div class="loginForm__row" id="captchaHubWidget">
+    <div class="row">
+        <div class="col s12">
+            <div class="loginForm__field">
+                <div class="' . $widgetClass . '" data-sitekey="' . $siteKey . '" tabindex="30"></div>
             </div>
         </div>
-        ' . self::END_CAPTCHA . PHP_EOL;
-
-
-        if (!$containsStartCaptcha && !$containsEndCaptcha) 
-        {
-            $search = '<label for="login_form_password"><i class="icon-locked icon"></i> {{ \'General_Password\'|translate }}</label>
-                        </div>
-                    </div>';
-            $pattern = '/<label\s+for="login_form_password"><i\s+class="icon-locked\s+icon"><\/i>\s*{{\s*\'General_Password\'\|translate\s*}}<\/label>/';
-
-            if (preg_match($pattern, $templateContent, $matches, PREG_OFFSET_CAPTURE)) 
-                $position = $matches[0][1];
-
-            if ($position !== false) 
-            {
-                $position += strlen($search);
-                $newFileContent = substr($templateContent, 0, $position) . $captchaHtml . substr($templateContent, $position);
-
-                $this->putTemplateContent(self::LOGIN_TEMPLATE_PATH, $newFileContent);
-            }
-        } 
-        else if (!$containsCaptchaTag || $siteKey != $this->settings->siteKey->getValue()) 
-        {
-            $startCaptchaPos = strpos($templateContent, self::START_CAPTCHA);
-            $endCaptchaPos = strpos($templateContent, self::END_CAPTCHA);
-            $newFileContent = substr($templateContent, 0, $startCaptchaPos) . $captchaHtml . substr($templateContent, $endCaptchaPos + strlen(self::END_CAPTCHA));
-            
-            $this->putTemplateContent(self::LOGIN_TEMPLATE_PATH, $newFileContent);
-        }
+    </div>
+</div>
+<script>
+(function () {
+    var widget = document.getElementById("captchaHubWidget");
+    var submit = document.getElementById("login_form_submit");
+    var submitRow = submit ? submit.closest(".loginForm__row") : null;
+    if (widget && submitRow && submitRow.parentNode) {
+        submitRow.parentNode.insertBefore(widget, submitRow);
     }
-    
-    public function uninstall()
-    {
-        $this->deactivate();
+})();
+</script>
+<script src="' . $scriptUrl . '" async defer></script>
+';
     }
 
-    public function activate()
+    /**
+     * The widget is only shown, and the response only validated, when both keys are set.
+     * Otherwise an admin could lock themselves out with an incomplete configuration.
+     */
+    private function isCaptchaConfigured()
     {
-        if($this->settings->captchaStatus->getValue())
-        {
-            $provider = $this->settings->captchaProvider->getValue();
-
-            switch ($provider) 
-            {
-                case 'googleRecaptcha':
-                    $this->addCaptchaToTemplateHelper(
-                        'https://www.google.com/recaptcha/api.js',
-                        self::GOOGLE_RECAPTCHA_TAGS
-                    );
-                    break;
-                case 'cloudflareTurnstile':
-                    $this->addCaptchaToTemplateHelper(
-                        'https://challenges.cloudflare.com/turnstile/v0/api.js',
-                        self::CLOUDFLARE_TURNSTILE_TAGS
-                    );
-                    break;
-            }
-        }
-    }
-
-    public function deactivate()
-    {
-        if($this->removeTextFromFile(self::LOGIN_TEMPLATE_PATH, self::START_CAPTCHA, self::END_CAPTCHA))
-        {
-            $db =  Db::get();
-            $db->update(Common::prefixTable('plugin_setting'),['setting_value'=>0],'plugin_name = "CaptchaHub" and setting_name = "captchaStatus"');
-        }
-    }
-    
-    private function removeTextFromFile($filePath, $startString, $endString) 
-    {
-        if (!file_exists($filePath)) 
-            throw new \Exception("File {$filePath} Not Found ");
-
-        $content = file_get_contents($filePath);
-
-        if ($content === false) 
-            throw new \Exception('Failed to Open File : ' . $filePath);
-
-        //Change Pattern For Get All Spaces And Convert To PHP_EOL
-        $pattern = '/(\r?\n)*' . preg_quote($startString, '/') . '.*?' . preg_quote($endString, '/') . '(\r?\n)*/s';
-        //Remove matched pattern and trim extra newlines
-        $newContent = preg_replace($pattern, '', $content);
-        //Remove additional blank lines left from the replacement
-        $newContent = preg_replace('/(\r?\n){2,}/', PHP_EOL, $newContent);
-        $result = file_put_contents($filePath, $newContent);
-        
-        if ($result === false) 
-            throw new \Exception('Failed to write on file: ' . $filePath);  
-
-        return true;
+        return $this->settings->captchaStatus->getValue()
+            && !empty($this->settings->siteKey->getValue())
+            && !empty($this->settings->secretKey->getValue());
     }
 
     private function validateGoogleRecaptcha()
     {
         // do not lock admins out when keys are not configured yet
-        if (empty($this->settings->secretKey->getValue())) {
+        if (!$this->isCaptchaConfigured()) {
             return;
         }
 
@@ -283,7 +198,7 @@ class CaptchaHub extends Plugin
     private function validateCloudflareTurnstile()
     {
         // do not lock admins out when keys are not configured yet
-        if (empty($this->settings->secretKey->getValue())) {
+        if (!$this->isCaptchaConfigured()) {
             return;
         }
 
