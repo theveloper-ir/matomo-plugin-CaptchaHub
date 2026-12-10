@@ -40,7 +40,12 @@ class Updates_1_2_0 extends PiwikUpdates
             return;
         }
 
-        $cleaned = preg_replace('/[ \t]*<!-- Start Captcha -->.*?<!-- End Captcha -->[ \t]*(\r?\n)?/s', '', $content);
+        // also remove the blank lines in front of the block, but keep the line break of the previous line
+        $cleaned = preg_replace(
+            '/(?<=\n)(?:[ \t]*\r?\n)*[ \t]*<!-- Start Captcha -->.*?<!-- End Captcha -->[ \t]*(\r?\n)?/s',
+            '',
+            $content
+        );
 
         if ($cleaned === null) {
             return;
