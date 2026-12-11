@@ -3,7 +3,7 @@
 <img width="100%" src="https://capsule-render.vercel.app/api?type=waving&height=200&color=0:0D1117,100:1F2937&text=CaptchaHub&fontColor=E5E7EB&fontSize=56&fontAlignY=38&desc=Google%20reCAPTCHA%20%E2%80%A2%20Cloudflare%20Turnstile%20for%20the%20Matomo%20login&descColor=C9A227&descSize=18&descAlignY=60" alt="CaptchaHub banner" />
 
 [![Stars](https://img.shields.io/github/stars/theveloper-ir/matomo-plugin-CaptchaHub?style=for-the-badge&logo=github&logoColor=C9A227&label=Stars&labelColor=111827&color=C9A227)](https://github.com/theveloper-ir/matomo-plugin-CaptchaHub/stargazers)
-[![Release](https://img.shields.io/github/v/release/theveloper-ir/matomo-plugin-CaptchaHub?style=for-the-badge&logo=github&logoColor=C9A227&labelColor=111827&color=C9A227)](https://github.com/theveloper-ir/matomo-plugin-CaptchaHub/releases)
+[![Release](https://img.shields.io/badge/Release-v2.0.0-C9A227?style=for-the-badge&logo=github&logoColor=C9A227&labelColor=111827)](https://github.com/theveloper-ir/matomo-plugin-CaptchaHub/releases/tag/v2.0.0)
 [![Matomo](https://img.shields.io/badge/Matomo-6.x-C9A227?style=for-the-badge&logo=matomo&logoColor=C9A227&labelColor=111827)](https://matomo.org)
 [![PHP](https://img.shields.io/badge/PHP-%E2%89%A5%208.1-C9A227?style=for-the-badge&logo=php&logoColor=C9A227&labelColor=111827)](https://www.php.net)
 [![License](https://img.shields.io/badge/License-GPL%20v3%2B-C9A227?style=for-the-badge&labelColor=111827)](https://www.gnu.org/licenses/gpl-3.0.html)
