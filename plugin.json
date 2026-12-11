@@ -1,6 +1,6 @@
 {
     "name": "CaptchaHub",
-    "version": "1.2.1",
+    "version": "2.0.0",
     "description": "A Matomo plugin that adds captcha verification to the login form. Supports Google Recaptcha and Cloudflare Turnstile.",
     "theme": false,
     "authors": [
@@ -30,7 +30,7 @@
         "source": "https://github.com/theveloper-ir/matomo-plugin-CaptchaHub/"
     },
     "require": {
-        "php": ">=7.2.5",
-        "matomo": ">=5.0.0-stable,<6.0.0-b1"
+        "php": ">=8.1",
+        "matomo": ">=6.0.0-b1,<7.0.0-b1"
     }
 }

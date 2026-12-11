@@ -2,6 +2,11 @@
 
 ## CaptchaHub
 
+### 2.0.0 - 2026-12-11
+#### Changed
+- Compatible with Matomo 6. Requires Matomo 6.0.0-b1 or higher (below Matomo 7) and PHP 8.1 or higher.
+- Matomo 5 is still supported by the 1.x releases on the `master` branch.
+
 ### 1.2.1 - 2026-12-10
 #### Fixed
 - The plugin settings can be saved while the captcha is disabled. Before, the key fields were validated even when the captcha was off, and an empty provider with a secret key showed "Unknown CAPTCHA provider selected".

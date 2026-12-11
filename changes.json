@@ -1,5 +1,10 @@
 [
   {
+    "title":       "v2.0.0",
+    "description": "Compatible with Matomo 6 (requires PHP 8.1 or higher). For Matomo 5, use the 1.x releases.",
+    "version":     "2.0.0"
+  },
+  {
     "title":       "v1.2.1",
     "description": "Settings can be saved while the captcha is disabled, and the update cleans up old login.twig edits without leaving blank lines.",
     "version":     "1.2.1"

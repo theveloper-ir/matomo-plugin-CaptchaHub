@@ -4,8 +4,8 @@
 
 [![Stars](https://img.shields.io/github/stars/theveloper-ir/matomo-plugin-CaptchaHub?style=for-the-badge&logo=github&logoColor=C9A227&label=Stars&labelColor=111827&color=C9A227)](https://github.com/theveloper-ir/matomo-plugin-CaptchaHub/stargazers)
 [![Release](https://img.shields.io/github/v/release/theveloper-ir/matomo-plugin-CaptchaHub?style=for-the-badge&logo=github&logoColor=C9A227&labelColor=111827&color=C9A227)](https://github.com/theveloper-ir/matomo-plugin-CaptchaHub/releases)
-[![Matomo](https://img.shields.io/badge/Matomo-5.x-C9A227?style=for-the-badge&logo=matomo&logoColor=C9A227&labelColor=111827)](https://matomo.org)
-[![PHP](https://img.shields.io/badge/PHP-%E2%89%A5%207.2.5-C9A227?style=for-the-badge&logo=php&logoColor=C9A227&labelColor=111827)](https://www.php.net)
+[![Matomo](https://img.shields.io/badge/Matomo-6.x-C9A227?style=for-the-badge&logo=matomo&logoColor=C9A227&labelColor=111827)](https://matomo.org)
+[![PHP](https://img.shields.io/badge/PHP-%E2%89%A5%208.1-C9A227?style=for-the-badge&logo=php&logoColor=C9A227&labelColor=111827)](https://www.php.net)
 [![License](https://img.shields.io/badge/License-GPL%20v3%2B-C9A227?style=for-the-badge&labelColor=111827)](https://www.gnu.org/licenses/gpl-3.0.html)
 
 ### Protect your Matomo login from bots. Set it up in two minutes.
@@ -28,7 +28,7 @@
 
 ### Requirements
 
-[Matomo](https://github.com/matomo-org/matomo) 5.0.0-b1 or higher, below Matomo 6, is required. Matomo 6 needs a separate release of the plugin (version 2.x).
+[Matomo](https://github.com/matomo-org/matomo) 6.0.0-b1 or higher (below Matomo 7) and PHP 8.1 or higher are required. For Matomo 5, use the 1.x releases from the [`master` branch](https://github.com/theveloper-ir/matomo-plugin-CaptchaHub/tree/master).
 
 ---
 
